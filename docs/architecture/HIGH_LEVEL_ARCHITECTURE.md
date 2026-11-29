@@ -222,7 +222,3 @@ Same four reasons `docs/architecture/PART_B` section 35 gives, restated at the d
 2. **Different owner.** CI is this codebase's own responsibility end to end, and it's the only half I can actually demonstrate. CD's owner would be whatever real deployment target eventually exists: it isn't this repo's job to pretend to be that owner in the meantime.
 3. **The artifact digest (or, today, the draft PR itself) is the real seam.** Flow A ends at a concrete, inspectable artifact: a draft PR a human can read. Flow B would start from a signed, immutable build of whatever that PR becomes *after* a human merges it, never a rebuild.
 4. **Different remediation mechanics.** A CI failure just fails the job: nothing to compensate for. A CD failure triggers a forward compensating transaction (the CAS-and-reconcile rollback above), a completely different mechanism that has no equivalent anywhere in Flow A.
-
-## What this diagram is not
-
-It's not a claim that Flow B exists. Every box in it is unimplemented, unprovisioned, untested: see `docs/architecture/WHAT_I_DID_NOT_BUILD.md` for the full list of exactly what's missing and why each piece was left out on purpose rather than half-built. Flow A is the entire, real system. Flow B is where it would go next, drawn honestly as a plan, not dressed up as a status report.
