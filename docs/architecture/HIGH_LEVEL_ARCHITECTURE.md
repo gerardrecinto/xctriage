@@ -1,6 +1,6 @@
 # High-Level Architecture
 
-One diagram, drawn at the same depth as a system-design interview whiteboard: a shape legend, an explicit reason for every split in the flow, and a decision diamond at every real branch: not just boxes connected by arrows. Two flows, not one, because CI and CD are different failure domains with different owners (see `docs/adr/ADR-007-no-implemented-continuous-deployment.md`): the CI flow below is **(MEASURED)**: it's what `.github/workflows/ci.yml` and the `remediate` CLI subcommand actually do today. The CD flow is **(TARGET)**: the design `docs/architecture/PART_B` lays out in full, none of it provisioned. Conflating the two would misrepresent what's real, which is exactly what `docs/architecture/WHAT_I_DID_NOT_BUILD.md` exists to prevent.
+One diagram, drawn at the same depth as a system-design interview whiteboard: a shape legend, an explicit reason for every split in the flow, and a decision diamond at every real branch: not just boxes connected by arrows. Two flows, not one, because CI and CD are different failure domains with different owners (see `docs/adr/ADR-007-no-implemented-continuous-deployment.md`): the CI flow below is **(MEASURED)**: it's what `.github/workflows/ci.yml` and the `remediate` CLI subcommand actually do today. The CD flow is **(TARGET)**: the design `docs/architecture/PART_B` lays out in full.
 
 ## Shape legend
 
