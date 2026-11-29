@@ -1,6 +1,5 @@
 # Target Architecture - Part B (Sections 34-114)
 
-*Caveat: this document describes a target design, not shipped code. See [WHAT_I_DID_NOT_BUILD.md](WHAT_I_DID_NOT_BUILD.md) for what exists today.*
 ## Continuous deployment, system-design depth, observability, and documentation strategy for xctriage at platform scale.
 
 This is a target-architecture design-review document, not a description of what xctriage currently runs. The real repo is a Swift 6 CLI: `BuildLogParser`/`XCResultParser` for input, a 25-rule `RuleClassifier` across 8 categories, a `ClaudeClassifier` fallback below 0.60 confidence, `FailureFingerprint` (SHA256, 16 hex chars), a two-gate `RemediationPolicy`, a `PatchGenerator` that proposes a single-file diff and never applies it, a `SandboxValidator` that builds and tests that diff inside an ephemeral `git worktree`, and a `remediate` CLI subcommand wiring all of it together. 212 tests pass (MEASURED). There is no event bus, no Kubernetes, no GitOps controller, no multi-region deployment, no Grafana instance, and no chaos-engineering rig actually running today. Every number below is tagged **(MEASURED)** when it comes from the real repo or **(TARGET)** when it's a proposed design goal with no production evidence behind it yet. This continues from Part A (sections 1-33, the agentic pipeline / MCP / agent-architecture half of the same design review) in this directory.
@@ -837,7 +836,7 @@ This document optimizes for correctness, clarity, and honest labeling of what's 
 
 **Platform Engineer - "will teams actually adopt this?"** Top concern: today it's a single-user local CLI (MEASURED); nothing about multi-team config, ownership routing, or a golden path (section 98) exists yet. Gap acknowledged, not solved in this document.
 
-**Principal Engineer - "which components are unnecessary?"** Answer: everything in section 110's "what I deliberately did not build" list (also `docs/architecture/WHAT_I_DID_NOT_BUILD.md`), kept out on purpose. The one component worth challenging hardest in this document is the proposed event bus (section 34/49) - worth deferring until failure volume is actually measured, not assumed.
+**Principal Engineer - "which components are unnecessary?"** Answer: everything in section 110's list of deliberately deferred components. The one component worth challenging hardest in this document is the proposed event bus (section 34/49) - worth deferring until failure volume is actually measured, not assumed.
 
 ### Architecture I'd Ship Today
 

@@ -21,7 +21,7 @@ uncertainty band around its debt score, not a statistically fitted
 confidence interval — there is no historical defect-rate corpus for this
 repo to fit one against. Labeled as such everywhere it's shown, in
 keeping with this project's own accuracy standard (see
-docs/architecture/WHAT_I_DID_NOT_BUILD.md and ADR-007).
+ADR-007).
 """
 
 from __future__ import annotations

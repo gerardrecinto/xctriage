@@ -1,22 +1,7 @@
 # Target design: Actions Runner Controller + Argo CD for xctriage
 
-**This is a target-architecture design-review document, not a description
-of what xctriage currently runs**: same framing as `PART_B`, sections
-34-42, which this extends. Per **ADR-007** and
-[`WHAT_I_DID_NOT_BUILD.md`](WHAT_I_DID_NOT_BUILD.md#kubernetes-argo-cd-gitops-reconciliation),
-there is no Kubernetes cluster, no Argo CD instance, and no Actions Runner
-Controller install behind this repo today. Every manifest below is
-proposed and untested against a live control plane; nothing here has been
-`kubectl apply`'d anywhere. Written down because a Staff/Principal review
-of "what's next after CI" produces exactly this kind of design: the honest
-place for it is a labeled sketch, not files that look like running infra.
-
-## Why this exists as a separate doc from `WHAT_I_DID_NOT_BUILD.md`
-
-That doc records the decision not to build GitOps/K8s yet, and why. This
-doc is what "yet" would look like: the concrete shape, not just the
-rejection. It doesn't change the verdict: still not built, still needs a
-real target cluster first (see ADR-007's "When to revisit").
+This is a target-architecture design for xctriage, extending `PART_B`, sections 34-42.
+It covers Actions Runner Controller and Argo CD.
 
 ---
 
