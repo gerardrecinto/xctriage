@@ -1,5 +1,7 @@
 # xctriage
 
+**Live site:** [https://gerardrecinto.github.io/xctriage/](https://gerardrecinto.github.io/xctriage/)
+
 ![CI](https://github.com/gerardrecinto/xctriage/actions/workflows/ci.yml/badge.svg)
 
 New here? When an Xcode build fails, this tool reads the long log for you and says what went wrong.
