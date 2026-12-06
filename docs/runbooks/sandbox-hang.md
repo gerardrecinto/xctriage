@@ -19,6 +19,10 @@ timeout (`--sandbox-timeout`, default 300s per shell-out) elapses.
 normal thrown error and the process exits non-zero with that error
 description naming the exact command that hung.
 
+Captured stdout and stderr are also bounded to the last 1 MiB per stream.
+When a build or test is unusually chatty, the result marks its output as
+truncated instead of retaining unbounded child-process logs in memory.
+
 ## What is the blast radius?
 
 One CLI invocation, bounded now to roughly `timeout` seconds instead of

@@ -3,6 +3,13 @@ import XCTest
 
 final class GitHubPRWriterTests: XCTestCase {
 
+    private func makeExecutable(_ script: String) throws -> String {
+        let path = NSTemporaryDirectory() + "fake-writer-tool-\(UUID().uuidString).sh"
+        try script.write(toFile: path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+        return path
+    }
+
     // Records every shelled-out command instead of running it, so these
     // tests never invoke real git/gh or touch the network. Same isolation
     // goal as SandboxValidatorTests' fake tool scripts, different mechanism:
@@ -92,6 +99,26 @@ final class GitHubPRWriterTests: XCTestCase {
         XCTAssertNotNil(prIndex)
         XCTAssertLessThan(pushIndex!, prIndex!)
         XCTAssertTrue(runner.calls[pushIndex!].arguments.contains(result.branchName))
+    }
+
+    func test_defaultRunnerBoundsCapturedProcessOutput() async throws {
+        let git = try makeExecutable("""
+        #!/bin/sh
+        if [ "$1" = "checkout" ]; then
+          /usr/bin/yes x | /usr/bin/head -c 1200000
+        fi
+        exit 0
+        """)
+        let gh = try makeExecutable("#!/bin/sh\nprintf '%s\\n' 'https://github.com/example/example/pull/42'\n")
+        let writer = GitHubPRWriter(gitPath: git, ghPath: gh)
+
+        let result = try await writer.createDraftPR(
+            proposal: proposal(), fingerprint: fingerprint(), category: .compilationError,
+            failureSite: site(), sandboxResult: sandboxResult(), repoRoot: NSTemporaryDirectory()
+        )
+
+        XCTAssertTrue(result.output.contains("stdout output truncated; showing the last 1048576 bytes"))
+        XCTAssertLessThan(result.output.utf8.count, 1_200_000)
     }
 
     func test_createDraftPR_opensAsDraftAgainstRequestedBaseBranch() async throws {

@@ -217,4 +217,21 @@ final class XCResultParserTests: XCTestCase {
         let sites = try await parser.testFailures(bundlePath: "/tmp/fake.xcresult")
         XCTAssertEqual(sites.first?.errorMessage.count, padding.count)
     }
+
+    func test_summaryRejectsOutputAboveCaptureLimit() async throws {
+        let bytes = XCResultParser.maximumJSONOutputBytes + 1
+        let path = NSTemporaryDirectory() + "large-xcrun-\(UUID().uuidString).sh"
+        try "#!/bin/sh\n/usr/bin/head -c \(bytes) /dev/zero\n".write(
+            toFile: path, atomically: true, encoding: .utf8
+        )
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+        defer { try? FileManager.default.removeItem(atPath: path) }
+
+        do {
+            _ = try await XCResultParser(xcrunPath: path).summary(bundlePath: "/tmp/fake.xcresult")
+            XCTFail("expected oversized xcresulttool output to fail")
+        } catch TriageError.parseError(let message) {
+            XCTAssertTrue(message.contains("exceeded the \(XCResultParser.maximumJSONOutputBytes)-byte limit"))
+        }
+    }
 }
