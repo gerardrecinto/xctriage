@@ -53,4 +53,32 @@ final class JSONReporterTests: XCTestCase {
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertTrue(obj["build_id"] is NSNull)
     }
+
+    func test_redactingSensitiveContentRemovesTokenAndHomePathFromReportFields() {
+        let report = TriageReport(
+            buildID: "build-ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234",
+            source: .xcodebuild,
+            classification: ClassificationResult(
+                category: .testFailure,
+                confidence: 0.9,
+                failureSites: [FailureSite(
+                    file: "/Users/jane/project/Test.swift",
+                    line: 3,
+                    column: nil,
+                    testName: "TestSuite.test",
+                    errorMessage: "Bearer abcdefghijklmnop failed"
+                )],
+                summary: "token ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234",
+                suggestedFix: nil
+            ),
+            flakyTestScores: [:],
+            rawLogLines: 4,
+            durationMS: 1
+        ).redactingSensitiveContent()
+
+        XCTAssertFalse(report.buildID?.contains("ghp_") ?? true)
+        XCTAssertFalse(report.classification.summary.contains("ghp_"))
+        XCTAssertFalse(report.classification.failureSites[0].file?.contains("/Users/jane") ?? true)
+        XCTAssertFalse(report.classification.failureSites[0].errorMessage.contains("abcdefghijklmnop"))
+    }
 }
