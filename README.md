@@ -56,6 +56,7 @@ This is trimmed from a real run of the command above. The tool also prints the s
 
 It does:
 - Read `xcodebuild` console output, GitHub Actions logs, and `.xcresult` bundles (the last needs macOS with Xcode).
+- Bound captured child output to 1 MiB per stream for remediation commands and 16 MiB for `xcresulttool` JSON. Oversized result output fails with a size-limit error.
 - Match the log against 26 weighted regex rules and pick the highest weight. There are 8 failure categories, such as compilation error, test failure and runtime crash.
 - Optionally ask Claude when no rule is confident. Use `--llm` and your own `XCTRIAGE_ANTHROPIC_API_KEY`. Without `--llm`, nothing is sent to Claude. With `--llm`, the log is redacted first by default; see [Privacy](#privacy-what-leaves-your-machine-with---llm). Slack output explicitly sends a report to your configured webhook.
 - Keep a local SQLite record of failures over 90 days. Scores show failure occurrences per recorded failing build, not a measured failure rate across passing and failing runs.
@@ -207,7 +208,7 @@ Each category is a kind of failure, and each rule is a pattern that recognizes o
 
 ## Failure Categories
 
-| Category | Patterns (25 total) | Apple CI example |
+| Category | Patterns (26 total) | Apple CI example |
 |---|---|---|
 | `compilation_error` | unresolved identifier, type mismatch, linker, code sign | `use of unresolved identifier 'AVAssetTrackSegment'` |
 | `test_failure` | XCTest case failed, XCTAssert failure, `** TEST FAILED **` | `Test Case '-[MediaTests testBitIdentical]' failed (2.3s)` |

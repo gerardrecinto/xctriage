@@ -1,13 +1,5 @@
 import Foundation
 
-// Same pipe-draining rationale as XCResultParser/SandboxValidator:
-// readabilityHandler drains continuously so a chatty `gh pr create` can't
-// fill the pipe's kernel buffer and deadlock the child against the parent's
-// termination wait.
-private final class PRWriterOutputBuffer: @unchecked Sendable {
-    var data = Data()
-}
-
 // Turns a sandbox-validated PatchProposal into a real GitHub pull request:
 // branch, commit, push, `gh pr create --draft`. Always opens as a draft —
 // this is the ceiling of autonomy level 2 in docs/architecture (PART_B,
@@ -19,6 +11,7 @@ private final class PRWriterOutputBuffer: @unchecked Sendable {
 // Process) so unit tests can verify branch naming, commit message shape,
 // and PR body shape without ever invoking git/gh or touching the network.
 public struct GitHubPRWriter: Sendable {
+    private static let maximumCapturedOutputBytes = 1_048_576
 
     public struct Result: Sendable, Equatable {
         public let branchName: String
@@ -185,18 +178,18 @@ public struct GitHubPRWriter: Sendable {
             let outHandle = stdoutPipe.fileHandleForReading
             let errHandle = stderrPipe.fileHandleForReading
             let bufferQueue = DispatchQueue(label: "xctriage.prwriter.output")
-            let stdoutBuffer = PRWriterOutputBuffer()
-            let stderrBuffer = PRWriterOutputBuffer()
+            let stdoutBuffer = BoundedProcessOutput(maximumBytes: Self.maximumCapturedOutputBytes)
+            let stderrBuffer = BoundedProcessOutput(maximumBytes: Self.maximumCapturedOutputBytes)
 
             outHandle.readabilityHandler = { handle in
                 let chunk = handle.availableData
                 guard !chunk.isEmpty else { return }
-                bufferQueue.sync { stdoutBuffer.data.append(chunk) }
+                bufferQueue.sync { stdoutBuffer.append(chunk) }
             }
             errHandle.readabilityHandler = { handle in
                 let chunk = handle.availableData
                 guard !chunk.isEmpty else { return }
-                bufferQueue.sync { stderrBuffer.data.append(chunk) }
+                bufferQueue.sync { stderrBuffer.append(chunk) }
             }
 
             process.terminationHandler = { p in
@@ -206,10 +199,10 @@ public struct GitHubPRWriter: Sendable {
                 errHandle.readabilityHandler = nil
 
                 let combined: String = bufferQueue.sync {
-                    stdoutBuffer.data.append(trailingOut)
-                    stderrBuffer.data.append(trailingErr)
-                    let out = String(data: stdoutBuffer.data, encoding: .utf8) ?? ""
-                    let err = String(data: stderrBuffer.data, encoding: .utf8) ?? ""
+                    stdoutBuffer.append(trailingOut)
+                    stderrBuffer.append(trailingErr)
+                    let out = stdoutBuffer.text(stream: "stdout")
+                    let err = stderrBuffer.text(stream: "stderr")
                     return err.isEmpty ? out : out + "\n" + err
                 }
                 continuation.resume(returning: (p.terminationStatus, combined))

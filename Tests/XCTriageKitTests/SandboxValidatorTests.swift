@@ -91,6 +91,17 @@ final class SandboxValidatorTests: XCTestCase {
         XCTAssertFalse(result.testSucceeded)
     }
 
+    func test_validateBoundsCapturedProcessOutput() async throws {
+        let git = try makeFakeTool(exitCodes: ["worktree": 0, "apply": 0, "remove": 0])
+        let swift = try makeFakeTool(exitCodes: ["build": 0, "test": 1], output: String(repeating: "x", count: 1_200_000))
+        let validator = SandboxValidator(gitPath: git, swiftPath: swift)
+
+        let result = try await validator.validate(proposal: proposal(), repoRoot: NSTemporaryDirectory())
+
+        XCTAssertTrue(result.output.contains("stdout output truncated; showing the last 1048576 bytes"))
+        XCTAssertLessThan(result.output.utf8.count, 1_100_000)
+    }
+
     // Stands in for a hung `swift build`/`swift test`: sleeps far longer than
     // the timeout under test, so a passing test proves validate() actually
     // gave up early rather than just happening to finish fast.

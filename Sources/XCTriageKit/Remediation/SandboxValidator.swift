@@ -1,13 +1,6 @@
 import Foundation
 
-// Same pipe-draining rationale as XCResultParser: readabilityHandler drains
-// continuously so a chatty `swift build`/`swift test` can't fill the pipe's
-// kernel buffer and deadlock the child against the parent's termination wait.
-private final class ProcessOutputBuffer: @unchecked Sendable {
-    var data = Data()
-}
-
-// Same rationale as ProcessOutputBuffer/DBHandle elsewhere in this codebase:
+// Same rationale as BoundedProcessOutput/DBHandle elsewhere in this codebase:
 // Process isn't Sendable, so a cancellation handler that needs to terminate
 // it goes through this wrapper instead of capturing the Process directly.
 private final class SandboxProcessHandle: @unchecked Sendable {
@@ -29,6 +22,7 @@ private final class SandboxProcessHandle: @unchecked Sendable {
 // the diff is applied inside an ephemeral `git worktree`, built, and tested
 // there, then the worktree is torn down whether validation passed or failed.
 public actor SandboxValidator {
+    static let maximumCapturedOutputBytes = 1_048_576
 
     public struct Result: Sendable, Equatable {
         public let applied: Bool
@@ -167,18 +161,18 @@ public actor SandboxValidator {
                     let outHandle = handle.stdoutPipe.fileHandleForReading
                     let errHandle = handle.stderrPipe.fileHandleForReading
                     let bufferQueue = DispatchQueue(label: "xctriage.sandbox.output")
-                    let stdoutBuffer = ProcessOutputBuffer()
-                    let stderrBuffer = ProcessOutputBuffer()
+                    let stdoutBuffer = BoundedProcessOutput(maximumBytes: Self.maximumCapturedOutputBytes)
+                    let stderrBuffer = BoundedProcessOutput(maximumBytes: Self.maximumCapturedOutputBytes)
 
                     outHandle.readabilityHandler = { fileHandle in
                         let chunk = fileHandle.availableData
                         guard !chunk.isEmpty else { return }
-                        bufferQueue.sync { stdoutBuffer.data.append(chunk) }
+                        bufferQueue.sync { stdoutBuffer.append(chunk) }
                     }
                     errHandle.readabilityHandler = { fileHandle in
                         let chunk = fileHandle.availableData
                         guard !chunk.isEmpty else { return }
-                        bufferQueue.sync { stderrBuffer.data.append(chunk) }
+                        bufferQueue.sync { stderrBuffer.append(chunk) }
                     }
 
                     process.terminationHandler = { p in
@@ -188,10 +182,10 @@ public actor SandboxValidator {
                         errHandle.readabilityHandler = nil
 
                         let combined: String = bufferQueue.sync {
-                            stdoutBuffer.data.append(trailingOut)
-                            stderrBuffer.data.append(trailingErr)
-                            let out = String(data: stdoutBuffer.data, encoding: .utf8) ?? ""
-                            let err = String(data: stderrBuffer.data, encoding: .utf8) ?? ""
+                            stdoutBuffer.append(trailingOut)
+                            stderrBuffer.append(trailingErr)
+                            let out = stdoutBuffer.text(stream: "stdout")
+                            let err = stderrBuffer.text(stream: "stderr")
                             return err.isEmpty ? out : out + "\n" + err
                         }
                         continuation.resume(returning: (p.terminationStatus, combined))

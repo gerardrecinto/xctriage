@@ -1,17 +1,10 @@
 import Foundation
 
-// Accumulates pipe output across readabilityHandler callbacks. Access is
-// externally serialized on a single DispatchQueue (see PipeReader below),
-// so @unchecked Sendable is safe here: the queue is the only synchronization
-// primitive touching this buffer, matching the DBHandle pattern used by
-// FlakyTestTracker for other non-Sendable system handles.
-private final class PipeBuffer: @unchecked Sendable {
-    var data = Data()
-}
-
 // Wraps `xcrun xcresulttool` to extract structured data from .xcresult bundles.
 // Falls back gracefully if xcresulttool is unavailable (non-macOS CI agents).
 public actor XCResultParser {
+    static let maximumJSONOutputBytes = 16 * 1024 * 1024
+    private static let maximumErrorOutputBytes = 1_048_576
 
     private let xcrunPath: String
 
@@ -121,18 +114,18 @@ public actor XCResultParser {
             let outHandle = stdoutPipe.fileHandleForReading
             let errHandle = stderrPipe.fileHandleForReading
             let bufferQueue = DispatchQueue(label: "xctriage.xcresulttool.output")
-            let stdoutBuffer = PipeBuffer()
-            let stderrBuffer = PipeBuffer()
+            let stdoutBuffer = BoundedProcessOutput(maximumBytes: Self.maximumJSONOutputBytes)
+            let stderrBuffer = BoundedProcessOutput(maximumBytes: Self.maximumErrorOutputBytes)
 
             outHandle.readabilityHandler = { handle in
                 let chunk = handle.availableData
                 guard !chunk.isEmpty else { return }
-                bufferQueue.sync { stdoutBuffer.data.append(chunk) }
+                bufferQueue.sync { stdoutBuffer.append(chunk) }
             }
             errHandle.readabilityHandler = { handle in
                 let chunk = handle.availableData
                 guard !chunk.isEmpty else { return }
-                bufferQueue.sync { stderrBuffer.data.append(chunk) }
+                bufferQueue.sync { stderrBuffer.append(chunk) }
             }
 
             process.terminationHandler = { p in
@@ -141,15 +134,24 @@ public actor XCResultParser {
                 outHandle.readabilityHandler = nil
                 errHandle.readabilityHandler = nil
 
-                let (out, err): (String, String) = bufferQueue.sync {
-                    stdoutBuffer.data.append(trailingOut)
-                    stderrBuffer.data.append(trailingErr)
-                    return (String(data: stdoutBuffer.data, encoding: .utf8) ?? "",
-                            String(data: stderrBuffer.data, encoding: .utf8) ?? "")
+                let (out, err, stdoutTruncated): (String, String, Bool) = bufferQueue.sync {
+                    stdoutBuffer.append(trailingOut)
+                    stderrBuffer.append(trailingErr)
+                    return (
+                        stdoutBuffer.text(stream: "stdout"),
+                        stderrBuffer.text(stream: "stderr"),
+                        stdoutBuffer.truncated
+                    )
                 }
 
                 if p.terminationStatus == 0 {
-                    continuation.resume(returning: out)
+                    if stdoutTruncated {
+                        continuation.resume(throwing: TriageError.parseError(
+                            "xcresulttool output exceeded the \(Self.maximumJSONOutputBytes)-byte limit"
+                        ))
+                    } else {
+                        continuation.resume(returning: out)
+                    }
                 } else {
                     continuation.resume(throwing: TriageError.xcresultToolFailed(p.terminationStatus, err))
                 }
