@@ -1,38 +1,72 @@
 import Foundation
 
-// Resolves a FailureSite's reported file path against repoRoot for reading
-// the file's contents. Real xcodebuild/swift build diagnostics report
-// absolute paths (verified against real `swift build` output), and
-// XCResultParser's file:// URL parsing produces absolute paths too — an
-// absolute `file` has to be used as-is, never joined onto repoRoot.
-// NSString.appendingPathComponent does not special-case an absolute
-// argument: `"." + "/Users/x/Foo.swift"` produces the nonsensical
-// "./Users/x/Foo.swift", which resolves to a path that does not exist.
+// Resolves and reads failure-site files only when their canonical path stays
+// inside repoRoot. Absolute diagnostic paths are accepted only when they
+// identify files in that checkout; SDK and other outside paths are rejected.
 public enum FailureSitePathResolver {
-    public static func resolve(file: String, repoRoot: String) -> String {
-        // isDirectory: true matters — without it, URL(fileURLWithPath:) can't
-        // tell repoRoot is a directory and resolves a relative `file` as a
-        // SIBLING of repoRoot (replacing its last path component) instead of
-        // a child under it, verified empirically before landing this fix.
-        let base = URL(fileURLWithPath: repoRoot, isDirectory: true)
-        return URL(fileURLWithPath: file, relativeTo: base).path
+    public static func resolve(file: String, repoRoot: String) -> String? {
+        let input = URL(fileURLWithPath: file)
+        guard !input.pathComponents.contains("..") else { return nil }
+
+        let root = URL(fileURLWithPath: repoRoot, isDirectory: true)
+            .standardizedFileURL
+            .resolvingSymlinksInPath()
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return nil
+        }
+
+        let candidate = NSString(string: file).isAbsolutePath
+            ? input
+            : root.appendingPathComponent(file)
+        let canonicalFile = candidate.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL
+        guard isWithinRoot(canonicalFile.path, root: root.path),
+              FileManager.default.fileExists(atPath: canonicalFile.path, isDirectory: &isDirectory),
+              !isDirectory.boolValue else {
+            return nil
+        }
+        return canonicalFile.path
     }
 
-    // The inverse: given a resolved (absolute) file path and repoRoot,
-    // compute the path relative to repoRoot to show an LLM instead of the
-    // absolute path. `git apply` rejects an absolute path in a diff's
-    // `--- a/...`/`+++ b/...` headers outright (verified empirically:
-    // "error: invalid path", exit 128) — showing the LLM a clean relative
-    // path up front means it has no absolute path to echo into the diff.
-    public static func repoRelativePath(forResolvedFile resolvedFile: String, repoRoot: String) -> String {
-        let repoRootAbsolute = URL(fileURLWithPath: repoRoot, isDirectory: true).standardizedFileURL.path
-        let prefix = repoRootAbsolute.hasSuffix("/") ? repoRootAbsolute : repoRootAbsolute + "/"
-        guard resolvedFile.hasPrefix(prefix) else {
-            // Not under repoRoot (e.g. an SDK header outside the checkout) —
-            // this tool can't patch it either way, so fall back to the
-            // resolved path rather than fabricate a nonsensical relative one.
-            return resolvedFile
+    /// Returns file contents only after canonical containment and symlink
+    /// checks succeed. Remediation uses this so rejected paths never reach the
+    /// model request.
+    public static func read(file: String, repoRoot: String) -> (path: String, contents: String)? {
+        read(file: file, repoRoot: repoRoot) { path in
+            try String(contentsOfFile: path, encoding: .utf8)
         }
-        return String(resolvedFile.dropFirst(prefix.count))
+    }
+
+    static func read(
+        file: String,
+        repoRoot: String,
+        readContents: (String) throws -> String
+    ) -> (path: String, contents: String)? {
+        guard let path = resolve(file: file, repoRoot: repoRoot),
+              let contents = try? readContents(path) else {
+            return nil
+        }
+        return (path, contents)
+    }
+
+    // The inverse: given a resolved in-repository file path, compute its
+    // relative path for the model prompt and patch headers.
+    public static func repoRelativePath(forResolvedFile resolvedFile: String, repoRoot: String) -> String {
+        let root = URL(fileURLWithPath: repoRoot, isDirectory: true)
+            .standardizedFileURL
+            .resolvingSymlinksInPath()
+            .path
+        let canonicalFile = URL(fileURLWithPath: resolvedFile)
+            .standardizedFileURL
+            .resolvingSymlinksInPath()
+            .path
+        let prefix = root.hasSuffix("/") ? root : root + "/"
+        guard isWithinRoot(canonicalFile, root: root) else { return canonicalFile }
+        return String(canonicalFile.dropFirst(prefix.count))
+    }
+
+    private static func isWithinRoot(_ path: String, root: String) -> Bool {
+        let prefix = root.hasSuffix("/") ? root : root + "/"
+        return path.hasPrefix(prefix)
     }
 }

@@ -373,10 +373,12 @@ struct Remediate: AsyncParsableCommand {
             Foundation.exit(4)
         }
 
-        let filePath = FailureSitePathResolver.resolve(file: file, repoRoot: repoRoot)
-        guard let fileContents = try? String(contentsOfFile: filePath, encoding: .utf8) else {
-            throw TriageError.fileNotFound(filePath)
+        guard let sourceFile = FailureSitePathResolver.read(file: file, repoRoot: repoRoot) else {
+            print("Remediation blocked [\(fingerprint.value)]: failure site must resolve to a readable file inside --repo-root")
+            Foundation.exit(4)
         }
+        let filePath = sourceFile.path
+        let fileContents = sourceFile.contents
 
         // PatchGenerator must never be shown the absolute resolved path: an
         // LLM asked to produce a diff for a file it was shown at an
