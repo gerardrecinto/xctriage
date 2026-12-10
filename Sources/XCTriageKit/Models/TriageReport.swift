@@ -58,6 +58,42 @@ public struct TriageReport: Sendable {
     }
 }
 
+public extension TriageReport {
+    /// Returns a copy safe for local and remote report writers. Classification
+    /// still uses the original log so redaction cannot change rule matching.
+    func redactingSensitiveContent() -> TriageReport {
+        let redactor = Redactor()
+        func clean(_ value: String?) -> String? {
+            value.map { redactor.redact($0).redactedText }
+        }
+        var sanitized = classification
+        sanitized.summary = redactor.redact(sanitized.summary).redactedText
+        sanitized.suggestedFix = clean(sanitized.suggestedFix)
+        sanitized.failureSites = sanitized.failureSites.map { site in
+            FailureSite(
+                file: clean(site.file),
+                line: site.line,
+                column: site.column,
+                testName: clean(site.testName),
+                errorMessage: redactor.redact(site.errorMessage).redactedText
+            )
+        }
+        var sanitizedScores: [String: Double] = [:]
+        for (name, score) in flakyTestScores {
+            sanitizedScores[redactor.redact(name).redactedText] = score
+        }
+        return TriageReport(
+            buildID: clean(buildID),
+            source: source,
+            timestamp: timestamp,
+            classification: sanitized,
+            flakyTestScores: sanitizedScores,
+            rawLogLines: rawLogLines,
+            durationMS: durationMS
+        )
+    }
+}
+
 public enum CISource: String, Sendable, Codable {
     case xcodebuild    = "xcodebuild"
     case xcresult      = "xcresult"

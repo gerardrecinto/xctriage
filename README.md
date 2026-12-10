@@ -127,7 +127,7 @@ xctriage redact xcbuild.log --report
 
 ### Privacy: what leaves your machine with `--llm`
 
-Without `--llm` or `--llm-always`, nothing is sent anywhere. The rule classifier, flaky tracker and terminal, JSON, SARIF and GitHub outputs are all local.
+Without `--llm` or `--llm-always`, nothing is sent anywhere. The rule classifier and flaky tracker run locally. Terminal, JSON, SARIF, GitHub, and Slack analysis reports are redacted before output.
 
 With `--llm` (or `--llm-always`) and `XCTRIAGE_ANTHROPIC_API_KEY` set, and only when the Claude call is actually made (`--llm` makes it only when rule confidence is below the threshold), one HTTPS request goes to `https://api.anthropic.com/v1/messages`. It contains:
 
@@ -137,7 +137,7 @@ With `--llm` (or `--llm-always`) and `XCTRIAGE_ANTHROPIC_API_KEY` set, and only 
 
 Nothing else is sent: not the whole log, not your source files, not the flaky database. The Slack, JSON and other outputs are separate and only go where you point them.
 
-Redaction is on by default whenever the log goes to Claude. `--redact` is accepted for clarity, and `--no-redact` is the only way to send the raw text. The scrubber (`Redactor`, deterministic regexes, no LLM) removes GitHub/Slack/Anthropic/OpenAI tokens, AWS access keys, private key blocks, JWTs, bearer tokens, credentials embedded in URLs, `KEY=value`-style secrets from CI environment dumps, `/Users/<name>` home paths, and email addresses. It is pattern based, so a secret in an unusual format can get through. `--redaction-report` shows what was stripped (category and count) without printing the secret. `--dry-run-prompt` prints the exact text that would be sent and exits before any network call, so check it before you wire `--llm` into CI. (`xctriage redact --keep-emails` is the standalone command's option and does not change `analyze`.)
+Redaction is on by default whenever the log goes to Claude and before an `analyze` report is written. `--redact` is accepted for clarity, and `--no-redact` sends raw text to Claude but does not disable report redaction. The scrubber (`Redactor`, deterministic regexes, no LLM) removes GitHub/Slack/Anthropic/OpenAI tokens, AWS access keys, private key blocks, JWTs, bearer tokens, credentials embedded in URLs, `KEY=value`-style secrets from CI environment dumps, `/Users/<name>` home paths, and email addresses. It is pattern based, so a secret in an unusual format can get through. `--redaction-report` shows what was stripped from the Claude request (category and count) without printing the secret. `--dry-run-prompt` prints the exact text that would be sent and exits before any network call, so check it before you wire `--llm` into CI. (`xctriage redact --keep-emails` is the standalone command's option and does not change `analyze`.)
 
 `xctriage remediate` is different. It sends real file contents to Claude to generate a patch, and that path is not redacted, because a patch has to apply to the exact source or sandbox validation rejects it. Only run it on code you are willing to send to the API.
 

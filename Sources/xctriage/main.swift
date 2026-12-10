@@ -91,7 +91,7 @@ struct Analyze: AsyncParsableCommand {
 
     @Flag(
         name: .long, inversion: .prefixedNo,
-        help: "Strip secrets/PII from the log before it reaches Claude. On by default; --no-redact sends the raw log. Only affects the Claude request, not local rule-based output"
+        help: "Strip secrets/PII before the log reaches Claude. Analysis reports are also redacted before output"
     )
     var redact: Bool = true
 
@@ -263,6 +263,7 @@ struct Analyze: AsyncParsableCommand {
     }
 
     private func emitReport(_ report: TriageReport) async throws {
+        let report = report.redactingSensitiveContent()
         switch output {
         case "json":
             try JSONReporter().report(report)
